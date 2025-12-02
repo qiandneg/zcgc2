@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>筑城广场寻宝</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        // 配置文件地址
+        const MAP_FILE_URL = './ditu.json'; // 地图文件地址
+        const QUIZ_FILE_URL = './tiku.json'; // 题库文件地址
+        const MAP_BACKGROUND_IMAGE = './ditu.png'; // 地图背景图地址
+        
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF6B6B',
+                        secondary: '#4ECDC4',
+                        accent: '#FFE66D',
+                        dark: '#292F36',
+                        light: '#F7FFF7',
+                        success: '#4CAF50',
+                        danger: '#F44336',
+                    },
+                    fontFamily: {
+                        comic: ['"Comic Sans MS"', '"Bubblegum Sans"', 'cursive'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .pixel-cursor {
+                cursor: crosshair;
+            }
+            .speech-bubble {
+                position: relative;
+                background: white;
+                border-radius: 0.4rem;
+                padding: 0.5rem 1rem;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+                z-index: 20;
+                min-width: 120px;
+                text-align: center;
+				width:150px
+            }
+            .speech-bubble::after {
+                content: '';
+                position: absolute;
+                bottom: -10px;
+                left: 50%;
+                transform: translateX(-50%);
+                border-width: 10px 10px 0;
+                border-style: solid;
+                border-color: white transparent;
+            }
+            .game-shadow {
+                box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+            }
+            .animate-pulse-slow {
+                animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+            }
+            .pixel-grid {
+                background-image: linear-gradient(rgba(221,221,221,0.2) 1px, transparent 1px),
+                                  linear-gradient(90deg, rgba(221,221,221,0.2) 1px, transparent 1px);
+                background-size: 20px 20px;
+                background-position: center;
+            }
+            .map-background {
+                background-image: url('${MAP_BACKGROUND_IMAGE}');
+                background-size: cover;
+                background-position: center;
+                background-repeat: no-repeat;
+            }
+            .feedback-icon {
+                animation: pop 0.5s ease-out;
+            }
+            .quiz-overlay {
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background-color: rgba(0, 0, 0, 0);
+                z-index: 25;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .option-correct {
+                background-color: #4CAF50 !important;
+                color: white !important;
+            }
+            .option-incorrect {
+                background-color: #F44336 !important;
+                color: white !important;
+            }
+            .quiz-image-container {
+                max-height: 200px;
+                overflow: hidden;
+                border-radius: 0.5rem;
+                margin-bottom: 1rem;
+            }
+            .quiz-image {
+                width: 100%;
+                height: auto;
+                object-fit: cover;
+            }
+            .quiz-counter {
+                position: absolute;
+                top: 4rem;
+                right: 1rem;
+                background-color: rgba(41, 47, 54, 0.8);
+                color: white;
+                padding: 0.5rem 1rem;
+                border-radius: 0.5rem;
+                font-weight: bold;
+                z-index: 10;
+            }
+            @keyframes pop {
+                0% { transform: scale(0); }
+                50% { transform: scale(1.2); }
+                100% { transform: scale(1); }
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-purple-50 min-h-screen font-comic text-dark overflow-x-hidden">
+    <!-- 加载界面 -->
+    <div id="loading-screen" class="fixed inset-0 bg-dark flex flex-col items-center justify-center z-50">
+        <div class="text-accent text-4xl mb-6 animate-bounce">寻宝大挑战</div>
+        <div class="w-64 h-4 bg-gray-700 rounded-full overflow-hidden">
+            <div id="progress-bar" class="h-full bg-primary w-0 transition-all duration-1000"></div>
+        </div>
+        <div class="text-gray-300 mt-4">加载中...</div>
+    </div>
+
+    <!-- 连接界面 -->
+    <div id="connect-screen" class="fixed inset-0 flex items-center justify-center z-40">
+        <div class="bg-white rounded-xl p-8 game-shadow max-w-md w-full mx-4">
+            <div class="text-center mb-6">
+                <div class="text-primary text-3xl mb-2">寻宝大挑战</div>
+                <div class="text-gray-600">请连接串口设备开始游戏</div>
+            </div>
+            <button id="connect-btn" class="w-full bg-primary hover:bg-primary/90 text-white py-3 px-6 rounded-lg transition-all transform hover:scale-105 flex items-center justify-center">
+                <i class="fa fa-plug mr-2"></i> 连接串口设备
+            </button>
+            <div class="mt-4 text-sm text-gray-500 text-center">
+                <i class="fa fa-info-circle mr-1"></i> 确保串口设备已正确连接
+            </div>
+        </div>
+    </div>
+
+    <!-- 游戏主界面 -->
+    <div id="game-container" class="hidden container mx-auto px-4 py-6">
+        <div class="flex flex-col lg:flex-row gap-6">
+            <!-- 游戏区域 -->
+            <div class="flex-1 relative">
+                <!-- 地图容器 -->
+                <div id="map-container" class="relative rounded-xl overflow-hidden game-shadow pixel-grid map-background" style="height: 600px;">
+                    <!-- "按重置键开始"提示 -->
+                    <div id="start-prompt" class="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-dark/90 text-white text-xl p-6 rounded-lg z-30 text-center">
+                        <div class="mb-2"><i class="fa fa-gamepad text-accent text-3xl"></i></div>
+                        按重置键开始
+                    </div>
+                    
+                    <!-- 角色元素 - 一个像素点大小 -->
+                    <div id="character" class="absolute w-[20px] h-[20px] bg-primary rounded-sm flex items-center justify-center text-white font-bold text-xs z-10 hidden">
+                        🧑
+                    </div>
+                    
+                    <!-- 答题提示（固定在答题点） -->
+                    <div id="answer-prompt" class="speech-bubble hidden absolute z-20">
+                        按A或B键答题
+                    </div>
+                    
+                    <!-- 答题计数器 -->
+                    <div id="quiz-counter" class="quiz-counter hidden">
+                        还有 <span id="remaining-quizzes">0</span> 个藏宝地点
+                    </div>
+                    
+                    <!-- 答题掩盖层 -->
+                    <div id="quiz-overlay" class="quiz-overlay hidden"></div>
+                    
+                    <!-- 答题面板（固定在地图中心） -->
+                    <div id="quiz-panel" class="hidden absolute bg-white rounded-lg p-6 shadow-lg z-30 w-80 left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2">
+                        <div class="text-center mb-4">
+                            <div class="text-primary text-xl font-bold">答题挑战</div>
+                        </div>
+                        
+                        <!-- 题目图片容器 -->
+                        <div id="quiz-image-container" class="quiz-image-container hidden">
+                            <img id="quiz-image" class="quiz-image" src="" alt="题目图片">
+                        </div>
+                        
+                        <div id="quiz-question" class="font-bold mb-4 text-lg text-center"></div>
+                        <div class="grid grid-cols-1 gap-3">
+                            <div class="p-3 bg-gray-100 rounded hover:bg-gray-200 cursor-pointer transition-all" id="quiz-option-A">A. </div>
+                            <div class="p-3 bg-gray-100 rounded hover:bg-gray-200 cursor-pointer transition-all" id="quiz-option-B">B. </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 时间显示 -->
+                    <div id="time-display" class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-dark/80 text-white py-2 px-4 rounded-lg text-xl z-10 hidden">
+                        00:00:00
+                    </div>
+                    
+                    <!-- 金币显示 -->
+                    <div id="coin-display" class="absolute top-4 left-4 bg-accent/90 text-dark py-2 px-4 rounded-lg font-bold flex items-center z-10 hidden">
+                        <i class="fa fa-coins mr-2"></i> <span>0</span>
+                    </div>
+                </div>
+                
+                <!-- 游戏控制区 -->
+                <div class="mt-4 bg-white p-4 rounded-xl game-shadow">
+                    <div class="flex flex-wrap gap-2">
+                        <!-- <button id="add-obstacle" class="bg-secondary hover:bg-secondary/90 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-ban mr-2"></i> 添加障碍物
+                        </button>
+                        <button id="remove-obstacle" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-trash mr-2"></i> 移除障碍物
+                        </button>
+                        <button id="add-quiz-point" class="bg-purple-500 hover:bg-purple-600 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-question-circle mr-2"></i> 添加答题点
+                        </button> -->
+                        <button id="toggle-obstacles" class="bg-gray-700 hover:bg-gray-800 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-eye-slash mr-2"></i> 隐藏障碍物
+                        </button>
+                        <!-- <button id="clear-map" class="bg-red-500 hover:bg-red-600 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-eraser mr-2"></i> 清空地图
+                        </button>
+                        <button id="save-map" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-lg flex items-center">
+                            <i class="fa fa-save mr-2"></i> 保存地图
+                        </button> -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 串口通信面板 -->
+            <div class="lg:w-80 w-full bg-white rounded-xl overflow-hidden game-shadow">
+                <div class="bg-primary text-white py-3 px-4 font-bold flex items-center justify-between">
+                    <span>串口通信日志</span>
+                    <button id="clear-log" class="text-white/80 hover:text-white">
+                        <i class="fa fa-trash"></i>
+                    </button>
+                </div>
+                <div id="serial-log" class="h-[600px] overflow-y-auto p-3 bg-gray-50 text-sm">
+                    <div class="text-gray-500 italic text-center py-4">等待串口数据...</div>
+                </div>
+                <div class="border-t p-3 bg-gray-100">
+                    <div class="flex">
+                        <input type="text" id="send-data" class="flex-1 border border-gray-300 rounded-l-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/50" placeholder="发送数据...">
+                        <button id="send-btn" class="bg-primary text-white px-4 rounded-r-lg hover:bg-primary/90">
+                            <i class="fa fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 结算面板 -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-md w-full mx-4 game-shadow transform transition-all">
+            <div class="text-center mb-6">
+                <div class="text-primary text-3xl mb-2" id="result-title">游戏结束</div>
+            </div>
+            <div class="space-y-4 mb-6">
+                <div class="bg-gray-100 rounded-lg p-4">
+                    <div class="text-gray-500 text-sm">总用时</div>
+                    <div class="text-xl font-bold" id="result-time">00:00:00</div>
+                </div>
+                <div class="bg-accent/20 rounded-lg p-4">
+                    <div class="text-gray-500 text-sm">分数</div>
+                    <div class="text-xl font-bold" id="result-coins">0</div>
+                </div>
+            </div>
+            <button id="restart-btn" class="w-full bg-primary hover:bg-primary/90 text-white py-3 px-6 rounded-lg transition-all transform hover:scale-105">
+                按主板的重置键再来一局
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态管理
+        const gameState = {
+            isConnected: false,
+            isPlaying: false,
+            maxTime: 0,
+            remainingTime: 0,
+            coins: 0,
+            characterPosition: { x: 200, y: 200 },
+            characterMoving: false,
+            characterDirection: '',
+            obstacles: [],
+            quizPoints: [],
+            totalQuizPoints: 0, // 记录总答题点数量
+            completedQuizPoints: 0, // 记录已完成的答题点数量
+            currentQuiz: null,
+            currentQuizIndex: -1,
+            currentQuizPosition: { x: 0, y: 0 }, // 记录当前答题点位置
+            inQuizZone: false,
+            answering: false,
+            timeInterval: null,
+            serialPort: null,
+            serialReader: null,
+            serialWriter: null,
+            serialBuffer: '',
+            newlineChar: '\n',
+            obstaclesVisible: true, // 障碍物可见性
+            quizBank: [] // 题库
+        };
+
+        // 像素大小常量
+        const PIXEL_SIZE = 20;
+        const QUIZ_ZONE_SIZE = 2; // 3x3像素范围
+
+        // DOM元素
+        const elements = {
+            loadingScreen: document.getElementById('loading-screen'),
+            progressBar: document.getElementById('progress-bar'),
+            connectScreen: document.getElementById('connect-screen'),
+            connectBtn: document.getElementById('connect-btn'),
+            gameContainer: document.getElementById('game-container'),
+            mapContainer: document.getElementById('map-container'),
+            startPrompt: document.getElementById('start-prompt'), // 新增：开始提示
+            character: document.getElementById('character'),
+            answerPrompt: document.getElementById('answer-prompt'),
+            quizCounter: document.getElementById('quiz-counter'),
+            remainingQuizzes: document.getElementById('remaining-quizzes'),
+            quizPanel: document.getElementById('quiz-panel'),
+            quizOverlay: document.getElementById('quiz-overlay'),
+            quizImageContainer: document.getElementById('quiz-image-container'),
+            quizImage: document.getElementById('quiz-image'),
+            quizQuestion: document.getElementById('quiz-question'),
+            quizOptionA: document.getElementById('quiz-option-A'),
+            quizOptionB: document.getElementById('quiz-option-B'),
+            timeDisplay: document.getElementById('time-display'),
+            coinDisplay: document.getElementById('coin-display'),
+            serialLog: document.getElementById('serial-log'),
+            sendData: document.getElementById('send-data'),
+            sendBtn: document.getElementById('send-btn'),
+            clearLog: document.getElementById('clear-log'),
+            resultModal: document.getElementById('result-modal'),
+            resultTitle: document.getElementById('result-title'),
+            resultMessage: document.getElementById('result-message'),
+            resultTime: document.getElementById('result-time'),
+            resultCoins: document.getElementById('result-coins'),
+            restartBtn: document.getElementById('restart-btn'),
+            addObstacle: document.getElementById('add-obstacle'),
+            removeObstacle: document.getElementById('remove-obstacle'),
+            addQuizPoint: document.getElementById('add-quiz-point'),
+            toggleObstacles: document.getElementById('toggle-obstacles'),
+            clearMap: document.getElementById('clear-map'),
+            saveMap: document.getElementById('save-map')
+        };
+
+        // 设置地图背景图
+        if (MAP_BACKGROUND_IMAGE) {
+            elements.mapContainer.style.backgroundImage = `url('${MAP_BACKGROUND_IMAGE}')`;
+        }
+
+        // 默认题库（包含图片地址属性）
+        gameState.quizBank = [];
+
+        // 初始化
+        window.addEventListener('DOMContentLoaded', () => {
+            // 模拟加载过程
+            setTimeout(() => {
+                elements.progressBar.style.width = '100%';
+                setTimeout(() => {
+                    elements.loadingScreen.classList.add('opacity-0');
+                    setTimeout(() => {
+                        elements.loadingScreen.style.display = 'none';
+                        
+                        // 注意：这里不再自动加载地图和题库，而是在kaishi命令中加载
+                        
+                        // 显示开始提示
+                        elements.startPrompt.classList.remove('hidden');
+                        
+                        // 更新答题点计数器
+                        updateQuizCounter();
+                        
+                    }, 500);
+                }, 1000);
+            }, 500);
+
+            // 绑定事件
+            bindEvents();
+            
+            // 初始化角色位置（对齐到像素网格）
+            alignToPixelGrid();
+            updateCharacterPosition();
+        });
+
+        // 更新答题点计数器
+        function updateQuizCounter() {
+            gameState.totalQuizPoints = gameState.quizPoints.length;
+            const remaining = gameState.quizPoints.length;
+            elements.remainingQuizzes.textContent = remaining;
+            
+            // 检查是否所有答题点都已完成
+            if (remaining === 0 && gameState.isPlaying) {
+                completeAllQuizzes();
+            }
+        }
+
+        // 完成所有答题点时的处理
+        function completeAllQuizzes() {
+            // 停止计时器
+            if (gameState.timeInterval) {
+                clearInterval(gameState.timeInterval);
+                gameState.timeInterval = null;
+            }
+            
+            gameState.isPlaying = false;
+            
+            // 更新结算面板内容
+            elements.resultTitle.textContent = "地点探索完成！";
+            
+            // 计算用时
+            const usedTime = gameState.maxTime - gameState.remainingTime;
+            const usedSeconds = Math.floor(usedTime / 1000);
+            const hours = Math.floor(usedSeconds / 3600).toString().padStart(2, '0');
+            const minutes = Math.floor((usedSeconds % 3600) / 60).toString().padStart(2, '0');
+            const seconds = (usedSeconds % 60).toString().padStart(2, '0');
+            
+            elements.resultTime.textContent = `${hours}:${minutes}:${seconds}`;
+            elements.resultCoins.textContent = gameState.coins;
+            
+            // 显示结算面板
+            elements.resultModal.classList.remove('hidden');
+            
+            addSerialLog('恭喜！所有藏宝地点探索已完成，游戏通关！', 'system');
+        }
+
+        // 事件绑定
+        function bindEvents() {
+            // 串口连接
+            elements.connectBtn.addEventListener('click', connectSerial);
+            
+            // 串口发送
+            elements.sendBtn.addEventListener('click', sendSerialData);
+            elements.sendData.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendSerialData();
+            });
+            
+            // 清空日志
+            elements.clearLog.addEventListener('click', () => {
+                elements.serialLog.innerHTML = '<div class="text-gray-500 italic text-center py-4">日志已清空</div>';
+            });
+            /*
+            // 地图编辑
+            elements.addObstacle.addEventListener('click', () => {
+                elements.mapContainer.classList.add('pixel-cursor');
+                elements.mapContainer.dataset.mode = 'add-obstacle';
+            });
+            
+            elements.removeObstacle.addEventListener('click', () => {
+                elements.mapContainer.classList.add('pixel-cursor');
+                elements.mapContainer.dataset.mode = 'remove-obstacle';
+            });
+            
+            elements.addQuizPoint.addEventListener('click', () => {
+                elements.mapContainer.classList.add('pixel-cursor');
+                elements.mapContainer.dataset.mode = 'add-quiz';
+            });*/
+            
+			/*
+            // 切换障碍物显示
+            elements.toggleObstacles.addEventListener('click', toggleObstacles);
+            
+            elements.clearMap.addEventListener('click', () => {
+                gameState.obstacles = [];
+                gameState.quizPoints = [];
+                renderMapElements();
+                updateQuizCounter();
+            });
+            
+            // 地图保存
+            elements.saveMap.addEventListener('click', saveMap);*/
+            
+            // 地图点击事件
+            elements.mapContainer.addEventListener('click', handleMapClick);
+            
+            // 答题选项点击
+            elements.quizOptionA.addEventListener('click', () => handleQuizAnswer('A'));
+            elements.quizOptionB.addEventListener('click', () => handleQuizAnswer('B'));
+            
+            // 重新开始
+            elements.restartBtn.addEventListener('click', () => {
+                elements.resultModal.classList.add('hidden');
+                // 当点击重新开始按钮时，重置到连接串口后的状态
+                resetToConnectedState();
+            });
+        }
+
+        // 重置答题选项样式
+        function resetQuizOptions() {
+            elements.quizOptionA.className = 'p-3 bg-gray-100 rounded hover:bg-gray-200 cursor-pointer transition-all';
+            elements.quizOptionB.className = 'p-3 bg-gray-100 rounded hover:bg-gray-200 cursor-pointer transition-all';
+            // 移除点击事件防止重复答题
+            elements.quizOptionA.style.pointerEvents = 'auto';
+            elements.quizOptionB.style.pointerEvents = 'auto';
+            
+            // 隐藏题目图片容器
+            elements.quizImageContainer.classList.add('hidden');
+        }
+
+        // 保存地图
+        function saveMap() {
+            try {
+                // 准备地图数据
+                const mapData = {
+                    obstacles: gameState.obstacles,
+                    quizPoints: gameState.quizPoints.map(point => ({
+                        x: point.x,
+                        y: point.y,
+                        quizId: point.quizId || 0 // 保存题库ID而非完整题目
+                    })),
+                    createdAt: new Date().toISOString(),
+                    mapSize: {
+                        width: elements.mapContainer.clientWidth,
+                        height: elements.mapContainer.clientHeight
+                    },
+                    backgroundImage: MAP_BACKGROUND_IMAGE // 保存背景图地址
+                };
+                
+                // 创建JSON文件
+                const jsonString = JSON.stringify(mapData, null, 2);
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                
+                // 创建下载链接
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `treasure_map_${new Date().getTime()}.json`;
+                a.click();
+                
+                // 清理
+                URL.revokeObjectURL(url);
+                addSerialLog('地图保存成功', 'system');
+                
+            } catch (error) {
+                addSerialLog(`地图保存失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 从URL加载地图（异步请求方式）
+        async function loadMapFromUrl(url) {
+            try {
+                addSerialLog(`正在从URL加载地图: ${url}`, 'system');
+                
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP错误，状态码: ${response.status}`);
+                }
+                
+                const mapData = await response.json();
+                
+                // 验证地图数据格式
+                if (mapData && Array.isArray(mapData.obstacles) && Array.isArray(mapData.quizPoints)) {
+                    gameState.obstacles = mapData.obstacles;
+                    gameState.quizPoints = mapData.quizPoints.map(point => ({
+                        x: point.x,
+                        y: point.y,
+                        quiz: gameState.quizBank.length > 0 
+                            ? (point.quizId !== undefined ? gameState.quizBank[point.quizId] : gameState.quizBank[Math.floor(Math.random() * gameState.quizBank.length)])
+                            : gameState.quizBank[0] || gameState.quizBank[Math.floor(Math.random() * gameState.quizBank.length)]
+                    }));
+                    
+                    // 如果地图包含背景图设置，则更新背景图
+                    if (mapData.backgroundImage) {
+                        elements.mapContainer.style.backgroundImage = `url('${mapData.backgroundImage}')`;
+                    }
+                    
+                    renderMapElements();
+                    updateQuizCounter(); // 更新答题点计数器
+                    addSerialLog('地图加载成功', 'system');
+                } else {
+                    throw new Error('地图数据格式不正确');
+                }
+                
+            } catch (error) {
+                addSerialLog(`地图加载失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 从URL加载题库（异步请求方式）
+        async function loadQuizFromUrl(url) {
+            try {
+                addSerialLog(`正在从URL加载题库: ${url}`, 'system');
+                
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP错误，状态码: ${response.status}`);
+                }
+                
+                const quizData = await response.json();
+                
+                // 验证题库数据格式
+                if (Array.isArray(quizData) && quizData.length > 0) {
+                    gameState.quizBank = quizData;
+                    
+                    // 更新现有答题点的题目
+                    gameState.quizPoints.forEach(point => {
+                        if (point.quizId !== undefined && quizData[point.quizId]) {
+                            point.quiz = quizData[point.quizId];
+                        } else {
+                            point.quiz = quizData[Math.floor(Math.random() * quizData.length)];
+                        }
+                    });
+                    
+                    addSerialLog(`题库加载成功，共${quizData.length}题`, 'system');
+                } else {
+                    throw new Error('题库数据格式不正确');
+                }
+                
+            } catch (error) {
+                addSerialLog(`题库加载失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 开始游戏（处理kaishi命令）
+        function startGame(timeValue) {
+            // 重置到连接串口后的状态
+            resetToConnectedState();
+            
+            // 设置游戏时间
+            gameState.maxTime = parseInt(timeValue) || 300000;
+            gameState.remainingTime = gameState.maxTime;
+            gameState.isPlaying = true;
+            
+            // 加载地图元素
+            if (MAP_FILE_URL) {
+                loadMapFromUrl(MAP_FILE_URL);
+            }
+            
+            // 加载题库
+            if (QUIZ_FILE_URL) {
+                loadQuizFromUrl(QUIZ_FILE_URL);
+            }
+            
+            // 角色回到开始位置
+            gameState.characterPosition = { x: 200, y: 200 };
+            alignToPixelGrid();
+            updateCharacterPosition();
+            
+            // 显示角色
+            elements.character.classList.remove('hidden');
+            
+            // 显示游戏界面元素
+            elements.quizCounter.classList.remove('hidden');
+            elements.timeDisplay.classList.remove('hidden');
+            elements.coinDisplay.classList.remove('hidden');
+            
+            // 删除中间的"按重置键开始"提示
+            elements.startPrompt.classList.add('hidden');
+            
+            // 重置金币
+            gameState.coins = 0;
+            elements.coinDisplay.querySelector('span').textContent = '0';
+            
+            // 开始计时器
+            startTimer();
+            
+            addSerialLog('游戏开始！加载地图和题库', 'system');
+        }
+
+        // 重置到连接串口后的状态
+        function resetToConnectedState() {
+            // 停止所有计时器和间隔
+            if (gameState.timeInterval) {
+                clearInterval(gameState.timeInterval);
+                gameState.timeInterval = null;
+            }
+            
+            if (gameState.movementInterval) {
+                clearInterval(gameState.movementInterval);
+                gameState.movementInterval = null;
+            }
+            
+            // 重置游戏状态
+            gameState.isPlaying = false;
+            gameState.maxTime = 0;
+            gameState.remainingTime = 0;
+            gameState.coins = 0;
+            gameState.characterPosition = { x: 200, y: 200 };
+            gameState.characterMoving = false;
+            gameState.characterDirection = '';
+            gameState.obstacles = [];
+            gameState.quizPoints = [];
+            gameState.currentQuiz = null;
+            gameState.currentQuizIndex = -1;
+            gameState.currentQuizPosition = { x: 0, y: 0 };
+            gameState.inQuizZone = false;
+            gameState.answering = false;
+            gameState.totalQuizPoints = 0;
+            gameState.completedQuizPoints = 0;
+            
+            // 隐藏游戏元素
+            elements.character.classList.add('hidden');
+            elements.quizCounter.classList.add('hidden');
+            elements.timeDisplay.classList.add('hidden');
+            elements.coinDisplay.classList.add('hidden');
+            elements.quizPanel.classList.add('hidden');
+            elements.quizOverlay.classList.add('hidden');
+            elements.answerPrompt.classList.add('hidden');
+            elements.resultModal.classList.add('hidden');
+            
+            // 显示开始提示
+            elements.startPrompt.classList.remove('hidden');
+            
+            // 清空地图上的所有障碍物和答题点
+            document.querySelectorAll('.map-element').forEach(el => el.remove());
+            
+            // 重置答题选项样式
+            resetQuizOptions();
+            
+            // 更新UI显示
+            updateCharacterPosition();
+            updateQuizCounter();
+            elements.timeDisplay.textContent = '00:00:00';
+            elements.coinDisplay.querySelector('span').textContent = '0';
+            
+            addSerialLog('已重置到连接串口后的状态', 'system');
+        }
+
+        // 切换障碍物显示/隐藏
+        function toggleObstacles() {
+            gameState.obstaclesVisible = !gameState.obstaclesVisible;
+            
+            if (gameState.obstaclesVisible) {
+                elements.toggleObstacles.innerHTML = '<i class="fa fa-eye-slash mr-2"></i> 隐藏障碍物';
+                document.querySelectorAll('.map-element.obstacle').forEach(el => {
+                    el.style.display = 'block';
+                });
+            } else {
+                elements.toggleObstacles.innerHTML = '<i class="fa fa-eye mr-2"></i> 显示障碍物';
+                document.querySelectorAll('.map-element.obstacle').forEach(el => {
+                    el.style.display = 'none';
+                });
+            }
+        }
+
+        // 检查碰撞
+        function checkCollision(newX, newY) {
+            // 检查边界碰撞
+            if (newX < 0 || newY < 0 || 
+                newX + PIXEL_SIZE > elements.mapContainer.clientWidth || 
+                newY + PIXEL_SIZE > elements.mapContainer.clientHeight) {
+                return true;
+            }
+            
+            // 检查障碍物碰撞
+            for (let obstacle of gameState.obstacles) {
+                if (newX === obstacle.x && newY === obstacle.y) {
+                    return true; // 碰撞到障碍物
+                }
+            }
+            
+            return false;
+        }
+
+        // 对齐到像素网格
+        function alignToPixelGrid() {
+            // 将角色位置对齐到像素网格
+            gameState.characterPosition.x = Math.round(gameState.characterPosition.x / PIXEL_SIZE) * PIXEL_SIZE;
+            gameState.characterPosition.y = Math.round(gameState.characterPosition.y / PIXEL_SIZE) * PIXEL_SIZE;
+        }
+
+        // 更新答题提示位置（固定在答题点）
+        function updateAnswerPromptPosition(quizX, quizY) {
+            // 提示框显示在答题点上方居中
+            const promptX = quizX + PIXEL_SIZE/2 - 60; // 居中
+            const promptY = quizY - 50; // 答题点上方
+            
+            elements.answerPrompt.style.left = `${promptX}px`;
+            elements.answerPrompt.style.top = `${promptY}px`;
+        }
+
+        // 连接串口
+        async function connectSerial() {
+            try {
+                // 请求串口设备
+                const port = await navigator.serial.requestPort();
+                // 配置串口参数
+                await port.open({ 
+                    baudRate: 115200,
+                    dataBits: 8,
+                    stopBits: 1,
+                    parity: 'none',
+                    bufferSize: 256
+                });
+                
+                gameState.serialPort = port;
+                
+                // 创建读取器和写入器
+                const textDecoder = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
+                gameState.textDecoder = textDecoder;
+                
+                // 使用可读流
+                readSerialPort();
+                
+                const textEncoder = new TextEncoder();
+                gameState.textEncoder = textEncoder;
+                
+                gameState.isConnected = true;
+                
+                // 更新界面
+                elements.connectScreen.classList.add('hidden');
+                elements.gameContainer.classList.remove('hidden');
+                
+                // 重置到连接串口后的状态
+                resetToConnectedState();
+                
+                // 添加日志
+                addSerialLog('系统: 串口连接成功（波特率115200）', 'system');
+                
+            } catch (error) {
+                console.error('串口连接失败:', error);
+                addSerialLog(`错误: ${error.message}`, 'error');
+            }
+        }
+
+        // 串口读取函数
+        async function readSerialPort() {
+            if (!gameState.serialPort || !gameState.serialPort.readable) return;
+            
+            const reader = gameState.serialPort.readable.getReader();
+            
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    
+                    if (done) {
+                        reader.releaseLock();
+                        break;
+                    }
+                    
+                    if (value) {
+                        const text = gameState.textDecoder.decode(value, { stream: true });
+                        processSerialData(text);
+                    }
+                }
+            } catch (error) {
+                console.error('串口读取错误:', error);
+                addSerialLog(`错误: ${error.message}`, 'error');
+            } finally {
+                reader.releaseLock();
+                if (gameState.serialPort && gameState.serialPort.readable) {
+                    setTimeout(readSerialPort, 10);
+                }
+            }
+        }
+
+        // 处理串口数据
+        function processSerialData(text) {
+            gameState.serialBuffer += text;
+            
+            const messages = gameState.serialBuffer.split(gameState.newlineChar);
+            gameState.serialBuffer = messages.pop() || '';
+            
+            messages.forEach(message => {
+                if (message.trim()) {
+                    const cleanMessage = message.trim().replace(/\r/g, '');
+                    addSerialLog(`接收: ${cleanMessage}`, 'receive');
+                    
+                    // 检查是否是加载地图/题库的指令
+                    if (cleanMessage.startsWith('loadmap:')) {
+                        const url = cleanMessage.substring(8);
+                        loadMapFromUrl(url);
+                        return;
+                    }
+                    
+                    if (cleanMessage.startsWith('loadquiz:')) {
+                        const url = cleanMessage.substring(9);
+                        loadQuizFromUrl(url);
+                        return;
+                    }
+                    
+                    handleSerialData(cleanMessage);
+                }
+            });
+        }
+
+        // 发送串口数据
+        async function sendSerialData() {
+            if (!gameState.isConnected) return;
+            
+            const data = elements.sendData.value.trim();
+            if (!data) return;
+            
+            try {
+                const encoder = gameState.textEncoder || new TextEncoder();
+                const dataToSend = data + '\n';
+                const uint8Array = encoder.encode(dataToSend);
+                
+                const writer = gameState.serialPort.writable.getWriter();
+                await writer.write(uint8Array);
+                writer.releaseLock();
+                
+                addSerialLog(`发送: ${data}`, 'send');
+                elements.sendData.value = '';
+            } catch (error) {
+                console.error('发送数据失败:', error);
+                addSerialLog(`错误: ${error.message}`, 'error');
+            }
+        }
+
+        // 直接发送数据
+        async function sendDirectData(data) {
+            if (!gameState.isConnected) return;
+            
+            try {
+                const encoder = gameState.textEncoder || new TextEncoder();
+                const dataToSend = data + '\n';
+                const uint8Array = encoder.encode(dataToSend);
+                
+                const writer = gameState.serialPort.writable.getWriter();
+                await writer.write(uint8Array);
+                writer.releaseLock();
+                
+                addSerialLog(`发送: ${data}`, 'send');
+            } catch (error) {
+                console.error('直接发送失败:', error);
+                addSerialLog(`错误: ${error.message}`, 'error');
+            }
+        }
+
+        // 添加串口日志
+        function addSerialLog(message, type) {
+            const logEntry = document.createElement('div');
+            
+            switch(type) {
+                case 'receive':
+                    logEntry.className = 'mb-2 text-blue-600';
+                    break;
+                case 'send':
+                    logEntry.className = 'mb-2 text-green-600';
+                    break;
+                case 'system':
+                    logEntry.className = 'mb-2 text-purple-600 italic';
+                    break;
+                case 'error':
+                    logEntry.className = 'mb-2 text-red-600';
+                    break;
+                default:
+                    logEntry.className = 'mb-2';
+            }
+            
+            logEntry.textContent = message;
+            
+            if (elements.serialLog.innerHTML.includes('等待串口数据...')) {
+                elements.serialLog.innerHTML = '';
+            }
+            
+            elements.serialLog.appendChild(logEntry);
+            elements.serialLog.scrollTop = elements.serialLog.scrollHeight;
+        }
+
+        // 处理串口数据
+        function handleSerialData(data) {
+            data = data.replace(/[\x00-\x1F\x7F]/g, '');
+            
+            const parts = data.split(':');
+            const command = parts[0];
+            const value = parts.slice(1).join(':');
+            
+            const validCommands = ['kaishi', 'jieshu', 'yidong', 'shijian', 'jinbi', 'anniu'];
+            if (!validCommands.includes(command)) {
+                console.warn('无效命令:', command);
+                return;
+            }
+            
+            // 答题时忽略移动指令
+            if (gameState.answering && command === 'yidong') {
+                return;
+            }
+            
+            switch(command) {
+                case 'kaishi':
+                    // 无论任何情况，接收到kaishi命令都重置到连接串口后的状态并开始游戏
+                    startGame(value);
+                    break;
+                    
+                case 'jieshu':
+                    endGame();
+                    break;
+                    
+                case 'yidong':
+                    handleMovement(value);
+                    break;
+                    
+                case 'shijian':
+                    const timestamp = parseInt(value) || 0;
+                    gameState.remainingTime = Math.max(0, gameState.maxTime - timestamp);
+                    updateTimeDisplay();
+                    break;
+                    
+                case 'jinbi':
+                    gameState.coins = parseInt(value) || 0;
+                    elements.coinDisplay.querySelector('span').textContent = gameState.coins;
+                    break;
+                    
+                case 'anniu':
+                    handleButtonInput(value);
+                    break;
+            }
+        }
+
+        // 处理移动指令
+        function handleMovement(direction) {
+            if (!gameState.isPlaying || gameState.answering) return; // 答题时禁止移动
+            
+            const validDirections = ['qian', 'hou', 'zuo', 'you', 'ting'];
+            if (!validDirections.includes(direction)) {
+                console.warn('无效方向:', direction);
+                return;
+            }
+            
+            gameState.characterDirection = direction;
+            
+            if (direction === 'ting') {
+                gameState.characterMoving = false;
+            } else {
+                gameState.characterMoving = true;
+                
+                if (!gameState.movementInterval) {
+                    gameState.movementInterval = setInterval(updateCharacterMovement, 200);
+                }
+            }
+        }
+
+        // 更新角色移动
+        function updateCharacterMovement() {
+            if (!gameState.characterMoving || gameState.answering) { // 答题时停止移动
+                clearInterval(gameState.movementInterval);
+                gameState.movementInterval = null;
+                return;
+            }
+            
+            const speed = PIXEL_SIZE;
+            let newX = gameState.characterPosition.x;
+            let newY = gameState.characterPosition.y;
+            
+            // 计算新位置
+            switch(gameState.characterDirection) {
+                case 'qian':
+                    newY -= speed;
+                    break;
+                case 'hou':
+                    newY += speed;
+                    break;
+                case 'zuo':
+                    newX -= speed;
+                    break;
+                case 'you':
+                    newX += speed;
+                    break;
+            }
+            
+            // 检查碰撞
+            if (!checkCollision(newX, newY)) {
+                // 没有碰撞，更新位置
+                gameState.characterPosition.x = newX;
+                gameState.characterPosition.y = newY;
+                updateCharacterPosition();
+            }
+            
+            // 检查是否进入答题区域
+            checkQuizZone();
+        }
+
+        // 更新角色位置
+        function updateCharacterPosition() {
+            elements.character.style.left = `${gameState.characterPosition.x}px`;
+            elements.character.style.top = `${gameState.characterPosition.y}px`;
+        }
+
+        // 检查是否进入答题区域（3x3范围）
+        function checkQuizZone() {
+            if (gameState.answering) return;
+            
+            const charX = gameState.characterPosition.x;
+            const charY = gameState.characterPosition.y;
+            
+            let foundQuiz = false;
+            let quizIndex = -1;
+            let quizPosition = { x: 0, y: 0 };
+            
+            // 检查每个答题点的3x3范围
+            for (let i = 0; i < gameState.quizPoints.length; i++) {
+                const quizPoint = gameState.quizPoints[i];
+                
+                // 计算3x3范围的边界
+                const minX = quizPoint.x - (QUIZ_ZONE_SIZE - 1) * PIXEL_SIZE;
+                const maxX = quizPoint.x + (QUIZ_ZONE_SIZE - 1) * PIXEL_SIZE;
+                const minY = quizPoint.y - (QUIZ_ZONE_SIZE - 1) * PIXEL_SIZE;
+                const maxY = quizPoint.y + (QUIZ_ZONE_SIZE - 1) * PIXEL_SIZE;
+                
+                // 检查角色是否在3x3范围内
+                if (charX >= minX && charX <= maxX && charY >= minY && charY <= maxY) {
+                    foundQuiz = true;
+                    quizIndex = i;
+                    quizPosition = { x: quizPoint.x, y: quizPoint.y };
+                    break;
+                }
+            }
+            
+            if (foundQuiz && !gameState.inQuizZone) {
+                // 进入答题区域
+                gameState.inQuizZone = true;
+                gameState.currentQuizIndex = quizIndex;
+                gameState.currentQuiz = gameState.quizPoints[quizIndex].quiz;
+                gameState.currentQuizPosition = quizPosition;
+                
+                // 更新提示位置并显示（固定在答题点）
+                updateAnswerPromptPosition(quizPosition.x, quizPosition.y);
+                elements.answerPrompt.classList.remove('hidden');
+                
+                console.log('进入答题区域，显示提示在答题点位置');
+            } else if (!foundQuiz && gameState.inQuizZone) {
+                // 离开答题区域
+                gameState.inQuizZone = false;
+                gameState.currentQuizIndex = -1;
+                gameState.currentQuiz = null;
+                
+                // 隐藏答题提示
+                elements.answerPrompt.classList.add('hidden');
+                elements.quizPanel.classList.add('hidden');
+                elements.quizOverlay.classList.add('hidden');
+                
+                console.log('离开答题区域，隐藏提示');
+            }
+        }
+
+        // 处理答题结果
+        function handleQuizResult(isCorrect) {
+            // 延时1秒关闭答题框
+            setTimeout(() => {
+                elements.quizPanel.classList.add('hidden');
+                elements.quizOverlay.classList.add('hidden');
+                gameState.answering = false;
+                resetQuizOptions(); // 重置选项样式
+                
+                // 更新答题点计数器
+                updateQuizCounter();
+                
+                // 如果还在答题区域，重新显示提示（固定在答题点）
+                if (gameState.inQuizZone && gameState.quizPoints.length > 0) {
+                    updateAnswerPromptPosition(gameState.currentQuizPosition.x, gameState.currentQuizPosition.y);
+                    elements.answerPrompt.classList.remove('hidden');
+                }
+            }, 1000); // 1秒延时
+        }
+
+        // 处理按钮输入
+        function handleButtonInput(button) {
+            if (!['A', 'B'].includes(button)) {
+                console.warn('无效按钮:', button);
+                return;
+            }
+            
+            if (gameState.inQuizZone && !gameState.answering) {
+                showQuizPanel();
+            } else if (gameState.answering) {
+                handleQuizAnswer(button);
+            }
+        }
+
+        // 显示答题面板（固定在中心）
+        function showQuizPanel() {
+            if (!gameState.currentQuiz) return;
+            
+            gameState.answering = true;
+            elements.answerPrompt.classList.add('hidden');
+            elements.quizOverlay.classList.remove('hidden'); // 显示掩盖层
+            elements.quizPanel.classList.remove('hidden'); // 显示答题面板
+            
+            // 重置选项样式
+            resetQuizOptions();
+            
+            // 设置题目内容
+            elements.quizQuestion.textContent = gameState.currentQuiz.question;
+            elements.quizOptionA.innerHTML = `A. ${gameState.currentQuiz.options[0]}`;
+            elements.quizOptionB.innerHTML = `B. ${gameState.currentQuiz.options[1]}`;
+            
+            // 如果题目有图片，显示图片
+            if (gameState.currentQuiz.imageUrl) {
+                elements.quizImage.src = gameState.currentQuiz.imageUrl;
+                elements.quizImageContainer.classList.remove('hidden');
+            }
+            
+            // 停止角色移动
+            gameState.characterMoving = false;
+            if (gameState.movementInterval) {
+                clearInterval(gameState.movementInterval);
+                gameState.movementInterval = null;
+            }
+        }
+
+        // 处理答题 - 无论答对答错都删除答题点
+        function handleQuizAnswer(answer) {
+            if (!gameState.currentQuiz || !gameState.answering) return;
+            
+            // 防止重复答题
+            elements.quizOptionA.style.pointerEvents = 'none';
+            elements.quizOptionB.style.pointerEvents = 'none';
+            
+            const isCorrect = answer === gameState.currentQuiz.answer;
+            
+            // 更新选项颜色（只改变选择的选项）
+            if (answer === 'A') {
+                if (isCorrect) {
+                    elements.quizOptionA.classList.add('option-correct');
+                } else {
+                    elements.quizOptionA.classList.add('option-incorrect');
+                }
+            } else if (answer === 'B') {
+                if (isCorrect) {
+                    elements.quizOptionB.classList.add('option-correct');
+                } else {
+                    elements.quizOptionB.classList.add('option-incorrect');
+                }
+            }
+            
+            // 处理答题结果
+            handleQuizResult(isCorrect);
+            
+            // 如果正确，发送串口数据
+            if (isCorrect) {
+                sendDirectData('dui');
+                gameState.coins += 10;
+                elements.coinDisplay.querySelector('span').textContent = gameState.coins;
+            } else {
+                sendDirectData('cuo'); // 答错也发送数据
+            }
+            
+            // 删除答题点（无论答对答错）
+            if (gameState.currentQuizIndex >= 0 && gameState.currentQuizIndex < gameState.quizPoints.length) {
+                gameState.quizPoints.splice(gameState.currentQuizIndex, 1);
+                renderMapElements();
+                gameState.completedQuizPoints++; // 增加已完成答题点计数
+                gameState.inQuizZone = false;
+                gameState.currentQuizIndex = -1;
+                gameState.currentQuiz = null;
+            }
+        }
+
+        // 开始计时器
+        function startTimer() {
+            if (gameState.timeInterval) {
+                clearInterval(gameState.timeInterval);
+            }
+            
+            gameState.timeInterval = setInterval(() => {
+                gameState.remainingTime = Math.max(0, gameState.remainingTime - 1000);
+                updateTimeDisplay();
+                
+                if (gameState.remainingTime <= 0) {
+                    endGame();
+                }
+            }, 1000);
+            
+            updateTimeDisplay();
+        }
+
+        // 更新时间显示
+        function updateTimeDisplay() {
+            const totalSeconds = Math.floor(gameState.remainingTime / 1000);
+            const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+            const minutes = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+            const seconds = (totalSeconds % 60).toString().padStart(2, '0');
+            
+            const timeString = `${hours}:${minutes}:${seconds}`;
+            elements.timeDisplay.textContent = timeString;
+            
+            if (totalSeconds < 10) {
+                elements.timeDisplay.classList.add('bg-red-600', 'animate-pulse');
+            } else {
+                elements.timeDisplay.classList.remove('bg-red-600', 'animate-pulse');
+            }
+        }
+
+        // 处理地图点击
+        function handleMapClick(e) {
+            const mode = elements.mapContainer.dataset.mode;
+            if (!mode) return;
+            
+            const rect = elements.mapContainer.getBoundingClientRect();
+            const x = Math.round((e.clientX - rect.left) / PIXEL_SIZE) * PIXEL_SIZE;
+            const y = Math.round((e.clientY - rect.top) / PIXEL_SIZE) * PIXEL_SIZE;
+            
+            switch(mode) {
+                case 'add-obstacle':
+                    // 检查是否与角色重叠
+                    if (x !== gameState.characterPosition.x || y !== gameState.characterPosition.y) {
+                        gameState.obstacles.push({ x, y });
+                    }
+                    break;
+                    
+                case 'remove-obstacle':
+                    gameState.obstacles = gameState.obstacles.filter(obstacle => {
+                        return !(Math.abs(x - obstacle.x) < PIXEL_SIZE && Math.abs(y - obstacle.y) < PIXEL_SIZE);
+                    });
+                    
+                    gameState.quizPoints = gameState.quizPoints.filter(point => {
+                        return !(Math.abs(x - point.x) < PIXEL_SIZE && Math.abs(y - point.y) < PIXEL_SIZE);
+                    });
+                    break;
+                    
+                case 'add-quiz':
+                    gameState.quizPoints.push({ 
+                        x, 
+                        y, 
+                        quiz: gameState.quizBank.length > 0 
+                            ? gameState.quizBank[Math.floor(Math.random() * gameState.quizBank.length)] 
+                            : gameState.quizBank[Math.floor(Math.random() * gameState.quizBank.length)],
+                        quizId: gameState.quizBank.length > 0 
+                            ? Math.floor(Math.random() * gameState.quizBank.length) 
+                            : 0
+                    });
+                    break;
+            }
+            
+            renderMapElements();
+            updateQuizCounter(); // 更新答题点计数器
+            
+            elements.mapContainer.classList.remove('pixel-cursor');
+            delete elements.mapContainer.dataset.mode;
+        }
+
+        // 渲染地图元素
+        function renderMapElements() {
+            document.querySelectorAll('.map-element').forEach(el => el.remove());
+            
+            // 渲染障碍物
+            gameState.obstacles.forEach((obstacle, index) => {
+                const obstacleEl = document.createElement('div');
+                obstacleEl.className = 'map-element obstacle absolute w-[20px] h-[20px] bg-dark/80';
+                if (!gameState.obstaclesVisible) {
+                    obstacleEl.style.display = 'none';
+                }
+                obstacleEl.style.left = `${obstacle.x}px`;
+                obstacleEl.style.top = `${obstacle.y}px`;
+                elements.mapContainer.appendChild(obstacleEl);
+            });
+            
+            // 渲染答题点（显示3x3范围）
+            gameState.quizPoints.forEach((quizPoint, index) => {
+                // 中心答题点
+                const quizEl = document.createElement('div');
+                quizEl.className = 'map-element absolute w-[20px] h-[20px] bg-accent/70 animate-pulse-slow flex items-center justify-center';
+                quizEl.style.left = `${quizPoint.x}px`;
+                quizEl.style.top = `${quizPoint.y}px`;
+                quizEl.innerHTML = '<i class="fa fa-question text-accent text-xs"></i>';
+                elements.mapContainer.appendChild(quizEl);
+                
+                // 可选：显示3x3范围的标记
+                if (false) { // 设置为true可显示范围
+                    const rangeEl = document.createElement('div');
+                    rangeEl.className = 'map-element absolute border-2 border-accent/30 rounded-sm pointer-events-none';
+                    rangeEl.style.left = `${quizPoint.x - PIXEL_SIZE}px`;
+                    rangeEl.style.top = `${quizPoint.y - PIXEL_SIZE}px`;
+                    rangeEl.style.width = `${QUIZ_ZONE_SIZE * PIXEL_SIZE}px`;
+                    rangeEl.style.height = `${QUIZ_ZONE_SIZE * PIXEL_SIZE}px`;
+                    elements.mapContainer.appendChild(rangeEl);
+                }
+            });
+        }
+
+        // 结束游戏
+        function endGame() {
+            gameState.isPlaying = false;
+            gameState.characterMoving = false;
+            gameState.answering = false; // 重置答题状态
+            
+            if (gameState.timeInterval) {
+                clearInterval(gameState.timeInterval);
+                gameState.timeInterval = null;
+            }
+            
+            // 隐藏答题相关元素
+            elements.quizPanel.classList.add('hidden');
+            elements.quizOverlay.classList.add('hidden');
+            resetQuizOptions(); // 重置选项样式
+            
+            // 重置结算面板内容
+            elements.resultTitle.textContent = "时间到！游戏结束";
+            
+            const usedTime = gameState.maxTime - gameState.remainingTime;
+            const usedSeconds = Math.floor(usedTime / 1000);
+            const hours = Math.floor(usedSeconds / 3600).toString().padStart(2, '0');
+            const minutes = Math.floor((usedSeconds % 3600) / 60).toString().padStart(2, '0');
+            const seconds = (usedSeconds % 60).toString().padStart(2, '0');
+            
+            elements.resultTime.textContent = `${hours}:${minutes}:${seconds}`;
+            elements.resultCoins.textContent = gameState.coins;
+            
+            elements.resultModal.classList.remove('hidden');
+            
+            addSerialLog('时间到，游戏结束', 'system');
+        }
+    </script>
+</body>
+</html>
