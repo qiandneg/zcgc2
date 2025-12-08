@@ -1,0 +1,122 @@
+[
+    {
+        "question": "毛主席雕像位于贵阳市南明区筑城广场旁的哪座建筑前面？",
+        "options": ["贵州省民族博物馆", "贵阳市图书馆"],
+        "answer": "A",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "毛主席雕像工程的动工时间是哪一年？",
+        "options": ["1968年", "1969年"],
+        "answer": "A",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "毛主席雕像正式建成于哪一年？",
+        "options": ["1968年", "1969年"],
+        "answer": "B",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "毛主席雕像的高度是多少，象征毛泽东诞辰日期？",
+        "options": ["12.26米", "7.1米"],
+        "answer": "A",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "毛主席雕像底座的高度是多少，代表中国共产党生日？",
+        "options": ["12.26米", "7.1米"],
+        "answer": "B",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "毛主席雕像最初位于广场东南角的哪栋建筑前？",
+        "options": ["民族文化宫大楼", "贵阳大剧院"],
+        "answer": "A",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "筑城广场的前身是什么广场？",
+        "options": ["春雷广场", "筑韵广场"],
+        "answer": "A",
+        "imageUrl": "./img/timu2.png"
+    },
+    {
+        "question": "筑城广场始建于哪一年？",
+        "options": ["1968年", "1970年"],
+        "answer": "A",
+        "imageUrl": "./img/timu2.png"
+    },
+    {
+        "question": "筑城广场中央的大型主体雕塑叫什么名字？",
+        "options": ["筑韵", "笙歌"],
+        "answer": "A",
+        "imageUrl": "./img/timu3.png"
+    },
+    {
+        "question": "筑城广场中央雕塑以哪种苗族传统乐器为创作元素？",
+        "options": ["芦笙", "铜鼓"],
+        "answer": "A",
+        "imageUrl": "./img/timu3.png"
+    },
+    {
+        "question": "筑城广场中央雕塑由多少支巨大的“芦笙”构成？",
+        "options": ["8支", "10支"],
+        "answer": "A",
+        "imageUrl": "./img/timu3.png"
+    },
+    {
+        "question": "筑城广场中央雕塑顶上悬挂的物品是什么？",
+        "options": ["“筑韵”青铜钟", "铜铃"],
+        "answer": "A",
+        "imageUrl": "./img/timu3.png"
+    },
+    {
+        "question": "筑城广场两侧对称布置的灯柱又称为什么？",
+        "options": ["二十四节气柱", "十二生肖柱"],
+        "answer": "A",
+        "imageUrl": "./img/timu4.png"
+    },
+    {
+        "question": "筑城广场两侧灯柱的总高度是多少？",
+        "options": ["12米", "10米"],
+        "answer": "A",
+        "imageUrl": "./img/timu4.png"
+    },
+    {
+        "question": "筑城广场“双体竹叶灯柱”体现的主题不包括以下哪项？",
+        "options": ["竹文化", "农耕文化"],
+        "answer": "B",
+        "imageUrl": "./img/timu4.png"
+    },
+    {
+        "question": "筑城广场“十二生肖”雕塑群中每尊雕塑的高度是多少？",
+        "options": ["1.1米", "1.5米"],
+        "answer": "A",
+        "imageUrl": "./img/timu5.png"
+    },
+    {
+        "question": "筑城广场“十二生肖”雕塑兽首嘴部设计有什么功能？",
+        "options": ["喷泉", "照明"],
+        "answer": "A",
+        "imageUrl": "./img/timu6.png"
+    },
+    {
+        "question": "筑城广场“十二生肖”雕塑基座地面镶嵌的是什么？",
+        "options": ["对应生肖的青铜浮雕", "生肖文字"],
+        "answer": "A",
+        "imageUrl": "./img/timu7.png"
+    },
+    {
+        "question": "毛主席雕像属于哪个时期的历史产物？",
+        "options": ["“文化大革命”时期", "改革开放时期"],
+        "answer": "A",
+        "imageUrl": "./img/timu1.png"
+    },
+    {
+        "question": "筑城广场始建年份与毛主席雕像工程动工年份的关系是？",
+        "options": ["同年", "筑城广场晚1年"],
+        "answer": "A",
+        "imageUrl": "./img/timu2.png"
+    }
+]
